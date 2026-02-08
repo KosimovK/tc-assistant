@@ -81,7 +81,7 @@ CSV SPECIFICATIONS:
 - Columns: ID, Work Item Type, Title, Test Step, Step Action, Step Expected, Area Path, Iteration Path, Assigned To, State, Priority
 - Logic: Use a specific multi-row format for each Test Case.
   - Row 1 (The Test Case Header): Must contain Title, Area Path, Iteration, Assigned To, State, Priority. The 'Test Step', 'Step Action', and 'Step Expected' columns must be EMPTY.
-  - Row 2+ (The Steps): Must contain 'Step Action' and 'Step Expected'. The Title, Area, and Iteration columns must be EMPTY.
+  - Row 2+ (The Steps): Must contain the Step Number in 'Test Step', plus 'Step Action' and 'Step Expected'. The Title, Area, and Iteration columns must be EMPTY.
 
 HARDCODED VALUES:
 - ID: (Leave completely blank)
@@ -95,7 +95,7 @@ HARDCODED VALUES:
 
 EXAMPLE ROW DATA (Follow this pattern):
 ID,Work Item Type,Title,Test Step,Step Action,Step Expected,Area Path,Iteration Path,Assigned To,State,Priority
-,Test Case,"[Angular]... - Verify Save",,,"Harmony SaaS...","Harmony SaaS...","Kamoliddin...","Design","2"
-,,,,"Click Save","Data is saved",,,,,`;
+,Test Case,"[Angular]... - Verify Save",,,,"Harmony SaaS...","Harmony SaaS...","Kamoliddin...","Design","2"
+,,,"1","Click Save","Data is saved",,,,,`;
   }
 });
