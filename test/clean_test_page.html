@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Clean Scraper Test</title>
+</head>
+<body>
+  <h1>Test Scraper</h1>
+
+  <!-- 1. Interactive Elements -->
+  <button id="btnSave">Save</button>
+  <a href="/home" id="linkHome">Home</a>
+
+  <!-- 2. Inputs -->
+  <label for="username">Username</label>
+  <input id="username" type="text" placeholder="Enter user" required>
+
+  <!-- 3. Select -->
+  <label for="country">Country</label>
+  <select id="country">
+    <option>USA</option>
+    <option>Canada</option>
+  </select>
+
+  <!-- 4. Textarea -->
+  <textarea id="comments" aria-label="Comments"></textarea>
+
+  <!-- 5. Role Button -->
+  <div role="button" aria-label="Close">X</div>
+
+  <!-- 6. Hidden Elements (Should be skipped) -->
+  <div style="display: none;">
+    <button>Hidden Button</button>
+  </div>
+  <input type="text" aria-hidden="true" value="Hidden Input">
+
+  <!-- 7. Ignored Tags -->
+  <script>console.log('script');</script>
+  <style>.hidden { display: none; }</style>
+  <noscript>No Script Content</noscript>
+
+</body>
+</html>

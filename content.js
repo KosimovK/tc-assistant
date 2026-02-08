@@ -1,100 +1,101 @@
 (function() {
-  function getVisibleLabel(el) {
-    // 1. aria-labelledby (Precedence over aria-label)
-    if (el.getAttribute('aria-labelledby')) {
-      const ids = el.getAttribute('aria-labelledby').split(' ');
-      const labels = ids.map(id => {
-        const labelEl = document.getElementById(id);
-        return labelEl ? labelEl.innerText : '';
-      }).filter(text => text);
-      if (labels.length > 0) return labels.join(' ');
-    }
+  function scanPageContext() {
+    // 1. Helper: Identify nodes to skip (script, style, svg, noscript, iframe)
+    const ignoredTags = ['SCRIPT', 'STYLE', 'SVG', 'NOSCRIPT', 'IFRAME'];
 
-    // 2. aria-label
-    if (el.getAttribute('aria-label')) {
-      return el.getAttribute('aria-label');
-    }
-
-    // 3. Associated <label> tag
-    if (el.id) {
-      const labelEl = document.querySelector(`label[for="${el.id}"]`);
-      if (labelEl) return labelEl.innerText;
-    }
-
-    // 3b. Implicit label (wrapping)
-    const parentLabel = el.closest('label');
-    if (parentLabel) {
-      // Just return the text content of the label.
-      return parentLabel.innerText;
-    }
-
-    // 4. Placeholder (for inputs/textareas)
-    if (el.getAttribute('placeholder')) {
-      return el.getAttribute('placeholder');
-    }
-
-    // 5. innerText / textContent (for buttons/links)
-    if (el.tagName === 'BUTTON' || el.tagName === 'A' || el.getAttribute('role') === 'button') {
-      if (el.innerText && el.innerText.trim().length > 0) {
-        return el.innerText;
+    function isVisible(el) {
+      if (el.offsetParent === null) return false;
+      if (el.getAttribute('aria-hidden') === 'true') return false;
+      let parent = el.parentElement;
+      while (parent) {
+        if (ignoredTags.includes(parent.tagName)) return false;
+        parent = parent.parentElement;
       }
+      return true;
     }
 
-    // Special case: Input type="submit" or "button" value attribute
-    if (el.tagName === 'INPUT' && (el.type === 'submit' || el.type === 'button')) {
-        if (el.value) return el.value;
+    function getLabel(el) {
+      // 1. aria-labelledby
+      if (el.hasAttribute('aria-labelledby')) {
+        const ids = el.getAttribute('aria-labelledby').split(' ');
+        const labels = ids.map(id => {
+          const labelEl = document.getElementById(id);
+          return labelEl ? labelEl.innerText.trim() : '';
+        }).filter(text => text);
+        if (labels.length > 0) return labels.join(' ').trim();
+      }
+
+      // 2. aria-label
+      if (el.hasAttribute('aria-label')) return el.getAttribute('aria-label').trim();
+
+      // 3. Associated <label> tag
+      if (el.id) {
+        const labelEl = document.querySelector(`label[for="${el.id}"]`);
+        if (labelEl) return labelEl.innerText.trim();
+      }
+      const parentLabel = el.closest('label');
+      if (parentLabel) return parentLabel.innerText.trim();
+
+      // 4. Placeholder
+      if (el.getAttribute('placeholder')) return el.getAttribute('placeholder').trim();
+
+      return '';
     }
 
-    // 6. Fallback: name or id
-    return el.getAttribute('name') || el.id || '';
-  }
+    const interactiveElements = [];
+    // Target: button, a, input, select, textarea, role="button", role="link"
+    const elements = document.querySelectorAll('button, a, input, select, textarea, [role="button"], [role="link"]');
 
-  function isRequired(el, labelText) {
-    if (el.hasAttribute('required')) return true;
-    if (el.getAttribute('aria-required') === 'true') return true;
-    if (labelText && labelText.includes('*')) return true;
-    return false;
-  }
+    elements.forEach(el => {
+      if (!isVisible(el)) return;
 
-  function getElementType(el) {
-    const tag = el.tagName.toLowerCase();
-    if (tag === 'a') return 'Link';
-    if (tag === 'button' || el.getAttribute('role') === 'button') return 'Button';
-    if (tag === 'input') {
-        const type = el.getAttribute('type') || 'text';
-        if (type === 'submit' || type === 'button') return 'Button';
-        // Capitalize input type
-        return `Input [${type.charAt(0).toUpperCase() + type.slice(1)}]`;
-    }
-    if (tag === 'select') return 'Select';
-    if (tag === 'textarea') return 'Textarea';
-    return tag.charAt(0).toUpperCase() + tag.slice(1);
-  }
+      const tag = el.tagName.toLowerCase();
+      const role = el.getAttribute('role');
 
-  // Use a more specific selector to avoid grabbing everything if there are many interactive elements
-  // But requirement says "Identify all interactive elements".
-  const elements = document.querySelectorAll('button, input, select, textarea, a, [role="button"]');
-  const scrapedData = [];
+      let type = tag;
+      // Standardize types
+      if (tag === 'a' || role === 'link') type = 'link';
+      if (tag === 'button' || role === 'button') type = 'button';
 
-  elements.forEach(el => {
-    // Basic visibility check: must have layout box
-    if (el.offsetWidth <= 0 && el.offsetHeight <= 0) return;
+      let data = {
+        type: type,
+        id: el.id || undefined,
+        name: el.getAttribute('name') || undefined,
+        required: (el.hasAttribute('required') || el.getAttribute('aria-required') === 'true') || undefined
+      };
 
-    const label = getVisibleLabel(el);
-    const labelText = label ? label.trim() : '';
-    const required = isRequired(el, labelText);
-    const type = getElementType(el);
+      if (tag === 'input') {
+        data.inputType = el.getAttribute('type') || 'text';
+        data.placeholder = el.getAttribute('placeholder') || undefined;
+        data.value = el.value || undefined;
+        data.label = getLabel(el) || undefined;
+      } else if (tag === 'select') {
+        data.label = getLabel(el) || undefined;
+        data.options = Array.from(el.options).map(opt => opt.innerText.trim());
+      } else if (tag === 'textarea') {
+        data.label = getLabel(el) || undefined;
+        data.value = el.value || undefined;
+      } else if (type === 'button' || type === 'link') {
+        data.text = el.innerText.trim() || el.getAttribute('aria-label') || '';
+        if (tag === 'a') data.href = el.getAttribute('href') || undefined;
+      }
 
-    scrapedData.push({
-      type: type,
-      label: labelText || 'Unlabeled',
-      required: required ? 'Yes' : 'No'
+      // Clean undefined
+      Object.keys(data).forEach(key => data[key] === undefined && delete data[key]);
+
+      interactiveElements.push(data);
     });
-  });
 
-  return {
-    title: document.title,
-    url: window.location.href,
-    elements: scrapedData
-  };
+    return {
+      pageTitle: document.title,
+      url: window.location.href,
+      interactiveElements: interactiveElements
+    };
+  }
+
+  // Execute and wrap in template
+  const cleanContext = scanPageContext();
+  const jsonString = JSON.stringify(cleanContext, null, 2);
+
+  return `Here is the Clean JSON context of the page:\n\n${jsonString}`;
 })();
