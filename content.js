@@ -42,8 +42,13 @@
       return '';
     }
 
+    // Modal Detection: Check for role="dialog", .modal class, or aria-modal="true"
+    function isModalActive() {
+        const modal = document.querySelector('[role="dialog"], .modal, [aria-modal="true"]');
+        return modal && isVisible(modal) ? true : false;
+    }
+
     const interactiveElements = [];
-    // Target: button, a, input, select, textarea, role="button", role="link"
     const elements = document.querySelectorAll('button, a, input, select, textarea, [role="button"], [role="link"]');
 
     elements.forEach(el => {
@@ -53,9 +58,8 @@
       const role = el.getAttribute('role');
 
       let type = tag;
-      // Standardize types
-      if (tag === 'a' || role === 'link') type = 'link';
-      if (tag === 'button' || role === 'button') type = 'button';
+      if (role === 'button') type = 'button';
+      if (role === 'link') type = 'link';
 
       let data = {
         type: type,
@@ -88,14 +92,11 @@
 
     return {
       pageTitle: document.title,
-      url: window.location.href,
-      interactiveElements: interactiveElements
+      isModal: isModalActive(),
+      elements: interactiveElements
     };
   }
 
-  // Execute and wrap in template
-  const cleanContext = scanPageContext();
-  const jsonString = JSON.stringify(cleanContext, null, 2);
-
-  return `Here is the Clean JSON context of the page:\n\n${jsonString}`;
+  // Return the raw object for popup.js to process
+  return scanPageContext();
 })();
