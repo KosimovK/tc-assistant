@@ -2,6 +2,38 @@ document.addEventListener('DOMContentLoaded', () => {
   const generateBtn = document.getElementById('generate-btn');
   const successMsg = document.getElementById('success-msg');
 
+  // Helper to flatten the tree into a structured string for the prompt
+  function flattenTreeToString(node, depth = 0) {
+    if (!node) return '';
+
+    const indent = '  '.repeat(depth);
+    let line = `${indent}- [${node.role || node.tag}]`;
+
+    if (node.text) {
+      line += ` "${node.text}"`;
+    }
+
+    if (node.coordinates) {
+      line += ` (x:${node.coordinates.x}, y:${node.coordinates.y})`;
+    }
+
+    if (node.state) {
+      if (node.state.required) line += ' (Required)';
+      if (node.state.disabled) line += ' (Disabled)';
+      if (node.state.checked) line += ' (Checked)';
+    }
+
+    let output = line + '\n';
+
+    if (node.children && node.children.length > 0) {
+      for (const child of node.children) {
+        output += flattenTreeToString(child, depth + 1);
+      }
+    }
+
+    return output;
+  }
+
   generateBtn.addEventListener('click', async () => {
     // 1. Get active tab
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -21,53 +53,44 @@ document.addEventListener('DOMContentLoaded', () => {
       // 3. Process result
       if (result && result[0] && result[0].result) {
         const data = result[0].result;
+        const treeString = flattenTreeToString(data.tree);
 
         // 4. Construct Final Prompt
-        // NOTE: data.elements is now replaced by data.tree
-        // The prompt template expected "Interactive UI Elements (JSON):"
-        // We will output the tree JSON instead.
-
         const finalPrompt = `
 Act as a Senior QA Specialist.
-I have attached a screenshot (if applicable) and the DOM structure of the current active screen.
-
 CONTEXT:
-- Page Title: ${data.pageTitle}
-- Focus Mode: ${data.isModal ? "Active Modal Window (Ignore background)" : "Full Page"}
-- Interactive UI Elements (JSON Tree):
-${JSON.stringify(data.tree, null, 2)}
+- Page Focus: ${data.isModal ? "Active Modal Window" : "Full Page"}
+- UI Structure (Indented Tree with Coordinates):
+${treeString}
 
 TASK:
-Analyze the UI data above to design a comprehensive Test Suite.
-1. **Layout Analysis:** Use the 'coordinates' in the JSON to understand which fields are grouped together (e.g., specific inputs inside a specific section).
-2. **Modal Logic:** If 'Focus Mode' is 'Active Modal', ONLY write tests for the elements inside that modal.
-3. **Test Design:**
-   - Apply **Boundary Value Analysis** to numeric inputs (Min-1, Min, Max, Max+1).
-   - Apply **Negative Testing** to required fields (Empty state, Invalid format).
-   - Apply **Workflow Testing** (e.g. "Select Item" -> "Click Save").
+Design a Test Suite based on the UI Tree.
+1. **Grouping:** Use the tree structure/coordinates to see which inputs belong together.
+2. **Logic:** Apply BVA (Boundary Value Analysis) and Negative Testing.
 
-OUTPUT FORMAT (STRICT ADO CSV):
-You must output a single CSV code block. Do not include conversational text.
+OUTPUT FORMAT (STRICT CSV):
+Produce a CSV block compatible with Azure DevOps Bulk Import.
 - **Columns:** ID, Work Item Type, Title, Test Step, Step Action, Step Expected, Area Path, Iteration Path, Assigned To, State, Priority
-- **Header Row:** Must be the first row.
-- **Data Rows:** Use the specific multi-row format for each Test Case.
-  - **Row 1 (Case Header):** Contains Title, Area Path, Assigned To, State, Priority. **Step columns must be EMPTY.**
-  - **Row 2+ (Steps):** Contains Step Action, Step Expected. **Header columns must be EMPTY.**
+- **Row Structure:**
+  - **Row 1 (Header):** Metadata only. \`Test Step\`, \`Step Action\`, \`Step Expected\` columns must be EMPTY.
+  - **Row 2+ (Steps):** Step data only. \`Title\`, \`Area\`, \`Iteration\`, \`Assignee\` columns must be EMPTY.
+  - **Step Numbering:** The \`Test Step\` column must contain the step number (1, 2, 3...) for step rows.
 
-HARDCODED VALUES (YOU MUST USE THESE):
-- **ID:** (Leave completely blank)
+HARDCODED VALUES (Must be used exactly):
+- **ID:** (Leave Empty)
 - **Work Item Type:** "Test Case"
-- **Title Format:** "[Angular] - Maintenance - Work Rules - Work Rules - ${data.pageTitle} - [Test Name]"
-- **Area Path:** "Harmony SaaS\\eHarmony New\\AngularMigration\\Maintenance"
-- **Iteration Path:** "Harmony SaaS\\QA\\Future"
-- **Assigned To:** "Kamoliddin Kosimov <SYNEL\\kamoliddink>"
-- **Priority:** "2"
+- **Title:** "[Angular] - Maintenance - Work Rules - Work Rules - ${data.pageTitle} - [Test Name]"
+- **Area Path:** "Harmony SaaS\\\\eHarmony New\\\\AngularMigration\\\\Maintenance"
+- **Iteration Path:** "Harmony SaaS\\\\QA\\\\Future"
+- **Assigned To:** "Kamoliddin Kosimov <SYNEL\\\\kamoliddink>"
 - **State:** "Design"
+- **Priority:** "2"
 
-EXAMPLE ROW DATA (Follow this pattern exactly):
+EXAMPLE CSV (Follow this alignment exactly):
 ID,Work Item Type,Title,Test Step,Step Action,Step Expected,Area Path,Iteration Path,Assigned To,State,Priority
-,Test Case,"[Angular]... - Verify Save",,,"Harmony SaaS...","Harmony SaaS...","Kamoliddin...","Design","2"
-,,,,"Click Save","Data is saved",,,,,
+,Test Case,"[Angular]... - Verify Login",,,,"Harmony SaaS...","Harmony SaaS...","Kamoliddin...","Design","2"
+,,,1,"Enter Username","Field accepts text",,,,,
+,,,2,"Click Login","Redirects to home",,,,,
 `;
 
         // 5. Copy to clipboard
