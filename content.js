@@ -14,89 +14,104 @@
       return true;
     }
 
-    function getLabel(el) {
-      // 1. aria-labelledby
-      if (el.hasAttribute('aria-labelledby')) {
-        const ids = el.getAttribute('aria-labelledby').split(' ');
-        const labels = ids.map(id => {
-          const labelEl = document.getElementById(id);
-          return labelEl ? labelEl.innerText.trim() : '';
-        }).filter(text => text);
-        if (labels.length > 0) return labels.join(' ').trim();
+    // 2. Helper: Find Active Root (Modal or Body)
+    function findActiveRoot() {
+      // Prioritize dialogs and modals
+      const candidates = document.querySelectorAll('dialog[open], [role="dialog"], [aria-modal="true"], .modal.show, .modal.active, .popup.show');
+      for (const el of candidates) {
+        if (isVisible(el)) return { root: el, isModal: true };
       }
-
-      // 2. aria-label
-      if (el.hasAttribute('aria-label')) return el.getAttribute('aria-label').trim();
-
-      // 3. Associated <label> tag
-      if (el.id) {
-        const labelEl = document.querySelector(`label[for="${el.id}"]`);
-        if (labelEl) return labelEl.innerText.trim();
-      }
-      const parentLabel = el.closest('label');
-      if (parentLabel) return parentLabel.innerText.trim();
-
-      // 4. Placeholder
-      if (el.getAttribute('placeholder')) return el.getAttribute('placeholder').trim();
-
-      return '';
+      return { root: document.body, isModal: false };
     }
 
-    // Modal Detection: Check for role="dialog", .modal class, or aria-modal="true"
-    function isModalActive() {
-        const modal = document.querySelector('[role="dialog"], .modal, [aria-modal="true"]');
-        return modal && isVisible(modal) ? true : false;
+    // 3. Helper: Get Coordinates
+    function getCoordinates(el) {
+        const rect = el.getBoundingClientRect();
+        return {
+            x: Math.round(rect.x),
+            y: Math.round(rect.y),
+            width: Math.round(rect.width),
+            height: Math.round(rect.height)
+        };
     }
 
-    const interactiveElements = [];
-    const elements = document.querySelectorAll('button, a, input, select, textarea, [role="button"], [role="link"]');
+    // 4. Recursive Traversal
+    function traverseUI(node) {
+        if (!node || node.nodeType !== Node.ELEMENT_NODE) return null;
+        if (ignoredTags.includes(node.tagName)) return null;
+        if (!isVisible(node)) return null;
 
-    elements.forEach(el => {
-      if (!isVisible(el)) return;
+        const tag = node.tagName.toLowerCase();
+        const role = node.getAttribute('role');
 
-      const tag = el.tagName.toLowerCase();
-      const role = el.getAttribute('role');
+        // Check Interactivity
+        const isInteractive = ['button', 'input', 'select', 'textarea', 'a'].includes(tag) ||
+                              role === 'button' || role === 'link' ||
+                              node.isContentEditable;
 
-      let type = tag;
-      if (role === 'button') type = 'button';
-      if (role === 'link') type = 'link';
+        // Recursively process children
+        const children = [];
+        for (const child of node.children) {
+            const result = traverseUI(child);
+            if (result) children.push(result);
+        }
 
-      let data = {
-        type: type,
-        id: el.id || undefined,
-        name: el.getAttribute('name') || undefined,
-        required: (el.hasAttribute('required') || el.getAttribute('aria-required') === 'true') || undefined
-      };
+        if (isInteractive) {
+            let text = '';
+            if (tag === 'input') {
+                text = node.value || node.getAttribute('placeholder') || '';
+            } else if (tag === 'select' && node.options.length > 0) {
+                // If selected index is valid, use it. Otherwise empty.
+                text = node.options[node.selectedIndex] ? node.options[node.selectedIndex].text : '';
+            } else {
+                text = node.innerText || node.getAttribute('aria-label') || '';
+            }
 
-      if (tag === 'input') {
-        data.inputType = el.getAttribute('type') || 'text';
-        data.placeholder = el.getAttribute('placeholder') || undefined;
-        data.value = el.value || undefined;
-        data.label = getLabel(el) || undefined;
-      } else if (tag === 'select') {
-        data.label = getLabel(el) || undefined;
-        data.options = Array.from(el.options).map(opt => opt.innerText.trim());
-      } else if (tag === 'textarea') {
-        data.label = getLabel(el) || undefined;
-        data.value = el.value || undefined;
-      } else if (type === 'button' || type === 'link') {
-        data.text = el.innerText.trim() || el.getAttribute('aria-label') || '';
-        if (tag === 'a') data.href = el.getAttribute('href') || undefined;
-      }
+            const nodeData = {
+                tag: tag,
+                role: role || tag,
+                text: text ? text.trim().substring(0, 100) : '',
+                id: node.id || undefined,
+                state: {},
+                coordinates: getCoordinates(node)
+            };
 
-      // Clean undefined
-      Object.keys(data).forEach(key => data[key] === undefined && delete data[key]);
+            // State
+            if (node.disabled || node.getAttribute('aria-disabled') === 'true') nodeData.state.disabled = true;
+            if (node.required || node.getAttribute('aria-required') === 'true') nodeData.state.required = true;
+            if (node.checked || node.getAttribute('aria-checked') === 'true') nodeData.state.checked = true;
+            if (Object.keys(nodeData.state).length === 0) delete nodeData.state;
 
-      interactiveElements.push(data);
-    });
+            // Add children if present
+            if (children.length > 0) nodeData.children = children;
+
+            return nodeData;
+        } else {
+            // Container logic
+            // Only return container if it has relevant children
+            if (children.length > 0) {
+                return {
+                    tag: tag,
+                    role: role || 'container',
+                    id: node.id || undefined,
+                    coordinates: getCoordinates(node),
+                    children: children
+                };
+            }
+        }
+
+        return null;
+    }
+
+    const { root, isModal } = findActiveRoot();
+    const tree = traverseUI(root);
 
     return {
       pageTitle: document.title,
-      isModal: isModalActive(),
-      elements: interactiveElements
+      isModal: isModal,
+      tree: tree
     };
   }
 
-  // Return the raw object for popup.js to process
   return scanPageContext();
 })();

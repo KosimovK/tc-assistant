@@ -23,6 +23,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = result[0].result;
 
         // 4. Construct Final Prompt
+        // NOTE: data.elements is now replaced by data.tree
+        // The prompt template expected "Interactive UI Elements (JSON):"
+        // We will output the tree JSON instead.
+
         const finalPrompt = `
 Act as a Senior QA Specialist.
 I have attached a screenshot (if applicable) and the DOM structure of the current active screen.
@@ -30,8 +34,8 @@ I have attached a screenshot (if applicable) and the DOM structure of the curren
 CONTEXT:
 - Page Title: ${data.pageTitle}
 - Focus Mode: ${data.isModal ? "Active Modal Window (Ignore background)" : "Full Page"}
-- Interactive UI Elements (JSON):
-${JSON.stringify(data.elements, null, 2)}
+- Interactive UI Elements (JSON Tree):
+${JSON.stringify(data.tree, null, 2)}
 
 TASK:
 Analyze the UI data above to design a comprehensive Test Suite.
