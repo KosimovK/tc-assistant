@@ -2,36 +2,65 @@ document.addEventListener('DOMContentLoaded', () => {
   const generateBtn = document.getElementById('generate-btn');
   const successMsg = document.getElementById('success-msg');
 
-  // Helper to flatten the tree into a structured string for the prompt
-  function flattenTreeToString(node, depth = 0) {
-    if (!node) return '';
-
-    const indent = '  '.repeat(depth);
-    let line = `${indent}- [${node.role || node.tag}]`;
-
-    if (node.text) {
-      line += ` "${node.text}"`;
-    }
-
-    if (node.coordinates) {
-      line += ` (x:${node.coordinates.x}, y:${node.coordinates.y})`;
-    }
-
-    if (node.state) {
-      if (node.state.required) line += ' (Required)';
-      if (node.state.disabled) line += ' (Disabled)';
-      if (node.state.checked) line += ' (Checked)';
-    }
-
-    let output = line + '\n';
-
-    if (node.children && node.children.length > 0) {
-      for (const child of node.children) {
-        output += flattenTreeToString(child, depth + 1);
+  function generateContextPrompt(data) {
+    // 1. Inputs: Deduplicate
+    const uniqueInputs = [];
+    const inputSet = new Set();
+    data.inputs.forEach(input => {
+      const key = `${input.id}|${input.label}|${input.type}`;
+      if (!inputSet.has(key)) {
+        inputSet.add(key);
+        uniqueInputs.push(input);
       }
-    }
+    });
 
-    return output;
+    const inputsText = uniqueInputs.map(i => {
+      let state = i.required ? 'Required' : 'Optional';
+      if (i.disabled) state += ', Disabled';
+      return `- [${i.id || i.label || 'No Label'}] Type: ${i.type} | State: ${state} | Value: ${i.value}`;
+    }).join('\n') || 'None';
+
+    // 2. Actions
+    const actionsText = data.actions.map(a =>
+      `- [${a.text}] Type: ${a.type} | State: ${a.disabled ? 'Disabled' : 'Enabled'} | Hints: ${a.hint || 'None'}`
+    ).join('\n') || 'None';
+
+    // 3. Tables
+    const tablesText = data.tables.map(t =>
+      `- [Headers]: ${t.headers.join(', ')} | Rows: ${t.rowCount}`
+    ).join('\n') || 'None';
+
+    // 4. Messages
+    const messagesText = data.messages.map(m => `- ${m}`).join('\n') || 'None';
+
+    // 5. Dependencies Summary
+    const dependencyHints = data.actions.filter(a => a.hint).map(a => `- ${a.text}: ${a.hint}`).join('\n') || 'None detected';
+
+    return `
+SCREEN_ID: ${data.screenId}
+SCREEN_LEVEL: ${data.isModal ? "Modal/Overlay" : "Primary Page"}
+
+PARENT_SCREEN: ${data.isModal ? "Background Page (Title N/A)" : "N/A"}
+ACTIVE_LAYER: ${data.isModal ? data.modalTitle || "Modal Dialog" : "Main Body"}
+
+INPUT_FIELDS:
+${inputsText}
+
+ACTIONS:
+${actionsText}
+
+TABLES:
+${tablesText}
+
+VISIBLE_MESSAGES:
+${messagesText}
+
+DEPENDENCIES:
+${dependencyHints}
+
+KNOWN_LIMITATIONS:
+- Scraped active layer only. Background elements ignored.
+`.trim();
   }
 
   generateBtn.addEventListener('click', async () => {
@@ -53,54 +82,15 @@ document.addEventListener('DOMContentLoaded', () => {
       // 3. Process result
       if (result && result[0] && result[0].result) {
         const data = result[0].result;
-        const treeString = flattenTreeToString(data.tree);
+        const promptText = generateContextPrompt(data);
 
-        // 4. Construct Final Prompt
-        const finalPrompt = `
-Act as a Senior QA Specialist.
-CONTEXT:
-- Page Focus: ${data.isModal ? "Active Modal Window" : "Full Page"}
-- UI Structure (Indented Tree with Coordinates):
-${treeString}
+        // 4. Copy to clipboard
+        await navigator.clipboard.writeText(promptText);
 
-TASK:
-Design a Test Suite based on the UI Tree.
-1. **Grouping:** Use the tree structure/coordinates to see which inputs belong together.
-2. **Logic:** Apply BVA (Boundary Value Analysis) and Negative Testing.
-
-OUTPUT FORMAT (STRICT CSV):
-Produce a CSV block compatible with Azure DevOps Bulk Import.
-- **Columns:** ID, Work Item Type, Title, Test Step, Step Action, Step Expected, Area Path, Iteration Path, Assigned To, State, Priority
-- **Row Structure:**
-  - **Row 1 (Header):** Metadata only. \`Test Step\`, \`Step Action\`, \`Step Expected\` columns must be EMPTY.
-  - **Row 2+ (Steps):** Step data only. \`Title\`, \`Area\`, \`Iteration\`, \`Assignee\` columns must be EMPTY.
-  - **Step Numbering:** The \`Test Step\` column must contain the step number (1, 2, 3...) for step rows.
-
-HARDCODED VALUES (Must be used exactly):
-- **ID:** (Leave Empty)
-- **Work Item Type:** "Test Case"
-- **Title:** "[Angular] - Maintenance - Work Rules - Work Rules - ${data.pageTitle} - [Test Name]"
-- **Area Path:** "Harmony SaaS\\\\eHarmony New\\\\AngularMigration\\\\Maintenance"
-- **Iteration Path:** "Harmony SaaS\\\\QA\\\\Future"
-- **Assigned To:** "Kamoliddin Kosimov <SYNEL\\\\kamoliddink>"
-- **State:** "Design"
-- **Priority:** "2"
-
-EXAMPLE CSV (Follow this alignment exactly):
-ID,Work Item Type,Title,Test Step,Step Action,Step Expected,Area Path,Iteration Path,Assigned To,State,Priority
-,Test Case,"[Angular]... - Verify Login",,,,"Harmony SaaS...","Harmony SaaS...","Kamoliddin...","Design","2"
-,,,1,"Enter Username","Field accepts text",,,,,
-,,,2,"Click Login","Redirects to home",,,,,
-`;
-
-        // 5. Copy to clipboard
-        await navigator.clipboard.writeText(finalPrompt.trim());
-
-        // 6. Show success
+        // 5. Show success
         successMsg.textContent = "Success! Copied to clipboard";
         successMsg.classList.remove('hidden');
 
-        // Optional: Hide after 3 seconds to keep UI clean
         setTimeout(() => {
           successMsg.classList.add('hidden');
         }, 3000);
