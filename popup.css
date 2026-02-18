@@ -51,6 +51,18 @@ body {
   box-sizing: border-box;
 }
 
+.error-message {
+  color: #FF3B30; /* Apple Error Red */
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  padding: 8px;
+  border-radius: 6px;
+  background-color: #FFF5F5;
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .hidden {
   display: none;
 }

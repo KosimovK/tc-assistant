@@ -34,12 +34,31 @@ document.addEventListener('DOMContentLoaded', () => {
     return output;
   }
 
+  function showStatus(message, isError = false) {
+    successMsg.textContent = message;
+    successMsg.classList.remove('hidden');
+
+    if (isError) {
+      successMsg.classList.add('error-message');
+      successMsg.classList.remove('success-message');
+    } else {
+      successMsg.classList.add('success-message');
+      successMsg.classList.remove('error-message');
+
+      // Optional: Hide after 3 seconds to keep UI clean
+      setTimeout(() => {
+        successMsg.classList.add('hidden');
+      }, 3000);
+    }
+  }
+
   generateBtn.addEventListener('click', async () => {
     // 1. Get active tab
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
     if (!tab) {
       console.error('No active tab found');
+      showStatus('Error: No active tab found', true);
       return;
     }
 
@@ -97,24 +116,14 @@ ID,Work Item Type,Title,Test Step,Step Action,Step Expected,Area Path,Iteration 
         await navigator.clipboard.writeText(finalPrompt.trim());
 
         // 6. Show success
-        successMsg.textContent = "Success! Copied to clipboard";
-        successMsg.classList.remove('hidden');
-
-        // Optional: Hide after 3 seconds to keep UI clean
-        setTimeout(() => {
-          successMsg.classList.add('hidden');
-        }, 3000);
+        showStatus("Success! Copied to clipboard");
       } else {
         console.error('Script injection failed or returned no data');
-        successMsg.textContent = "Error: Could not extract data";
-        successMsg.style.color = "red";
-        successMsg.classList.remove('hidden');
+        showStatus("Error: Could not extract data", true);
       }
     } catch (err) {
       console.error('Error executing script:', err);
-      successMsg.textContent = "Error: " + err.message;
-      successMsg.style.color = "red";
-      successMsg.classList.remove('hidden');
+      showStatus("Error: " + err.message, true);
     }
   });
 });
